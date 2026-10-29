@@ -28,8 +28,20 @@ public class VU2EnvironmentController : MonoBehaviour
 
     public void ShowEnvironment(int i)
     {
+        var swapWatch = System.Diagnostics.Stopwatch.StartNew();
+
+        var hideWatch = System.Diagnostics.Stopwatch.StartNew();
         HideAllEnv();
-        backgrounds[i-1].SetActive(true);    
+        hideWatch.Stop();
+        PerfProbe.Mark("BG.HideAll", hideWatch.Elapsed.TotalMilliseconds);
+
+        var showWatch = System.Diagnostics.Stopwatch.StartNew();
+        backgrounds[i-1].SetActive(true);
+        showWatch.Stop();
+        PerfProbe.Mark("BG.SetActive.Stage" + i, showWatch.Elapsed.TotalMilliseconds);
+
+        swapWatch.Stop();
+        PerfProbe.Mark("BG.ShowEnvironment.Stage" + i, swapWatch.Elapsed.TotalMilliseconds);
     }
     private void HideAllEnv()
     {

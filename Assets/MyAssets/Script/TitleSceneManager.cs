@@ -100,6 +100,7 @@ public class TitleSceneManager : MonoBehaviour
     }
     IEnumerator LoadingSceneAsync(string sceneName)
     {
+        var loadWatch = System.Diagnostics.Stopwatch.StartNew();
         AsyncOperation loadOperation = SceneManager.LoadSceneAsync(sceneName);
 
         while (!loadOperation.isDone)
@@ -108,5 +109,8 @@ public class TitleSceneManager : MonoBehaviour
             progressBar.value = progress;
             yield return null;
         }
+
+        loadWatch.Stop();
+        PerfProbe.Mark("SceneLoad." + sceneName, loadWatch.Elapsed.TotalMilliseconds);
     }
 }
