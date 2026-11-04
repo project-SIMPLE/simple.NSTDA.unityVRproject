@@ -51,9 +51,15 @@ public class VU2ObjectPoolManager : MonoBehaviour
     }
     private GameObject CreateObjects(GameObject prefab, Vector3 pos, quaternion rot)
     {
+        // Deactivating the source keeps Awake/OnEnable from firing before SpawnObject
+        // has placed the clone. The source is a shared asset, so put its state back
+        // rather than leaving it off for everything else that uses it.
+        bool wasActive = prefab.activeSelf;
         prefab.SetActive(false);
 
         GameObject obj = Instantiate(prefab, pos, rot);
+
+        prefab.SetActive(wasActive);
         obj.transform.SetParent(threatsHolder.transform);
 
         return obj;

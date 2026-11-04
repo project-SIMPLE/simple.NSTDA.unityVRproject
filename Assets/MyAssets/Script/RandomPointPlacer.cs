@@ -3,28 +3,31 @@ using System.Collections.Generic;
 using Unity.VisualScripting;
 using UnityEngine;
 
-public class RandomPointPlacer : MonoBehaviour
+[System.Serializable]
+public class RandomPointPlacer
 {
-    [Header("Area Settings")]
-    [Tooltip("Width of the rectangular placement area in metres")]
+    // Set at runtime from the play-field corners through SetUpWorldPoint, so they
+    // stay out of the Inspector, where an edit would be silently overwritten.
+    [System.NonSerialized]
     public float areaWidth = 40f;
 
-    [Tooltip("Height (depth) of the rectangular placement area in metres")]
+    [System.NonSerialized]
     public float areaHeight = 40f;
 
-    [Tooltip("World-space origin (bottom-left corner) of the area")]
+    [System.NonSerialized]
     public Vector3 areaOrigin = Vector3.zero;
 
     [Header("Point Settings")]
-    [Tooltip("Total number of points to place")]
-    public int targetPoint = 110;
-
     [Tooltip("Minimum distance (metres) between any two points")]
     public float minDistance = 3f;
 
     [Header("Sampling Settings")]
     [Tooltip("Candidate attempts per active point before giving up on it (30 is standard)")]
     public int maxSamplesbeforeReject = 30;
+
+    [Tooltip("Whole sampling passes to try before settling for the best one")]
+    [Min(1)]
+    public int maxAttempts = 20;
 
     private List<Vector3> placePoint = new List<Vector3>();
 
@@ -35,36 +38,27 @@ public class RandomPointPlacer : MonoBehaviour
         areaHeight = height;
     }
 
-    public List<Vector3> CalculatePlacePoint()
+    /// <summary>
+    /// Places up to <paramref name="pointCount"/> points at least minDistance apart.
+    /// Runs at most maxAttempts sampling passes and returns the best one, which holds
+    /// fewer points than asked when the area is too small for the spacing, so the
+    /// caller must check the count.
+    /// </summary>
+    public List<Vector3> CalculatePlacePoint(int pointCount)
     {
         placePoint.Clear();
-        List<Vector2> PDSamplePoints = PoissonDiskSample(areaWidth,areaHeight,minDistance,maxSamplesbeforeReject,targetPoint);
+        if (pointCount <= 0) return placePoint;
 
-        bool checker = false;
-        while (!checker)
+        List<Vector2> best = null;
+        int attempts = Mathf.Max(1, maxAttempts);
+        for (int attempt = 0; attempt < attempts; attempt++)
         {
-            if (PDSamplePoints.Count < targetPoint)
-            {
-                Debug.Log("Error cannot place all point in area");
-                PDSamplePoints = PoissonDiskSample(areaWidth, areaHeight, minDistance, maxSamplesbeforeReject, targetPoint);
-            }
-            else
-            {
-                Debug.Log("Successfully place all point");
-                checker = true;
-            }
+            List<Vector2> sample = PoissonDiskSample(areaWidth, areaHeight, minDistance, maxSamplesbeforeReject, pointCount);
+            if (best == null || sample.Count > best.Count) best = sample;
+            if (best.Count >= pointCount) break;
         }
 
-        /*if (PDSamplePoints.Count < targetPoint)
-        {
-            Debug.Log("Error cannot place all point in area");
-        }
-        else
-        {
-            Debug.Log("Successfully place all point");
-        }*/
-
-        foreach (Vector2 p in PDSamplePoints)
+        foreach (Vector2 p in best)
         {
             placePoint.Add(areaOrigin + new Vector3(p.x,0f,p.y));
         }
