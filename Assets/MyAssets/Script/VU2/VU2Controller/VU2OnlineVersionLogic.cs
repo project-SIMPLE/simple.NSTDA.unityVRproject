@@ -100,7 +100,7 @@ public class VU2OnlineVersionLogic : MonoBehaviour, IVU2GameLogic
             if (cID == null)
             {
                 Debug.Log("PlayerID error");
-                return;
+                continue;
             }
             if (cID != thisPlayerID)
             {
@@ -121,7 +121,7 @@ public class VU2OnlineVersionLogic : MonoBehaviour, IVU2GameLogic
             if (cID == null)
             {
                 Debug.Log("PlayerID error");
-                return;
+                continue;
             }
             if (cID == thisPlayerID)
             {
@@ -140,7 +140,7 @@ public class VU2OnlineVersionLogic : MonoBehaviour, IVU2GameLogic
             if (cID == null)
             {
                 Debug.Log("PlayerID error");
-                return;
+                continue;
             }
             if (cID == thisPlayerID)
             {
@@ -196,7 +196,7 @@ public class VU2OnlineVersionLogic : MonoBehaviour, IVU2GameLogic
             if (cID == null)
             {
                 Debug.Log("PlayerID error");
-                return;
+                continue;
             }
             if (cID == thisPlayerID)
             {

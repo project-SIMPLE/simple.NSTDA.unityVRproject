@@ -1,4 +1,4 @@
-using JetBrains.Annotations;
+﻿using JetBrains.Annotations;
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -10,6 +10,11 @@ public class GAMAConnectorVU2ForestProtection : SimulationManager
     private bool isSubscribed = false;
     [SerializeField]
     private int teamID;
+    [SerializeField]
+    private int maxEventPerFrame = 8;
+    [SerializeField]
+    private int maxEventQueueSize = 256;
+
 
     public override void OnEnable()
     {
@@ -47,7 +52,7 @@ public class GAMAConnectorVU2ForestProtection : SimulationManager
             isSubscribed = false;
         }
     }
-    ListOfGAMAMessage ListsOfMessage = null;
+    /*ListOfGAMAMessage ListsOfMessage = null;
     GAMAMessage_edit2 message = null;
     protected override void ManageOtherMessages(string content)
     {
@@ -55,6 +60,74 @@ public class GAMAConnectorVU2ForestProtection : SimulationManager
         //message = GAMAMessage_edit2.CreateFromJSON(content);
         ListsOfMessage = ListOfGAMAMessage.CreateFromJSON(content);
 
+    }*/
+    private readonly Queue<GAMAMessage_edit2> eventQueue = new Queue<GAMAMessage_edit2>();
+    private GAMAMessage_edit2 latestTreeGrow, latestGrass, latestBackground, latestRain;
+
+    protected override void ManageOtherMessages(string content)
+    {
+        ListOfGAMAMessage lists = ListOfGAMAMessage.CreateFromJSON(content);
+        if (lists == null || lists.ListOfMessage == null) return;
+
+        foreach (GAMAMessage_edit2 m in lists.ListOfMessage)
+        {
+            if (m == null) continue;
+
+            switch (m.Head)
+            {
+                case "Update":
+                    // Threats แนบมากับ Update ด้วย ต้องแยกออกมาก่อน ไม่งั้นโดน coalesce ทิ้ง
+                    if (m.Threats != null && m.Threats.Count > 0)
+                    {
+                        GAMAMessage_edit2 threatOnly = new GAMAMessage_edit2
+                        {
+                            Head = "ThreatsOnly",
+                            Body = m.Body,
+                            Trees = null,
+                            Threats = m.Threats
+                        };
+                        EnqueueEvent(threatOnly);
+                        // เคลียร์ทิ้ง กัน snapshot ด้านล่างสร้าง threat ซ้ำอีกรอบ
+                        m.Threats = null;
+                    }
+
+                    if (m.Body == "GROW") latestTreeGrow = m;
+                    else if (m.Body == "GRASS") latestGrass = m;
+                    break;
+
+                case "Background":
+                    latestBackground = m;
+                    break;
+
+                case "Rain":
+                    latestRain = m;
+                    break;
+
+                default:
+                    EnqueueEvent(m);
+                    break;
+            }
+        }
+    }
+
+    private void EnqueueEvent(GAMAMessage_edit2 m)
+    {
+        if (eventQueue.Count >= maxEventQueueSize)
+        {
+            Debug.LogWarning("GAMAConnectorVU2ForestProtection: event queue full, dropping " + m.Head);
+            return;
+        }
+        eventQueue.Enqueue(m);
+    }
+
+    // ทิ้ง snapshot ที่ค้างอยู่ ตอนเกมเริ่ม/จบ
+    // กันไม่ให้สถานะเก่า (ฝน, ต้นไม้, background) ไปทำงานทับหลัง StartGame/StopGame
+    private void ClearSnapshots()
+    {
+        latestTreeGrow = null;
+        latestGrass = null;
+        latestBackground = null;
+        latestRain = null;
     }
 
     private void UpdateGameManager(GAMAMessage_edit2 m)
@@ -75,10 +148,11 @@ public class GAMAConnectorVU2ForestProtection : SimulationManager
                 VU2ForestProtectionEventManager.Instance?.TutorialStart();
                 break;
             case "StartGame":
+                ClearSnapshots();
                 VU2ForestProtectionEventManager.Instance?.StartStopGame(true);
                 break;
             case "StopGame":
-
+                ClearSnapshots();
                 VU2ForestProtectionEventManager.Instance?.ShowPlayerScore(m.Trees);
                 VU2ForestProtectionEventManager.Instance?.StartStopGame(false);
 
@@ -105,11 +179,14 @@ public class GAMAConnectorVU2ForestProtection : SimulationManager
                     VU2ForestProtectionEventManager.Instance?.UpdateGrassOnTreeFromGAMA(jsonTrees);
                 }
 
-                if(jsonThreats.Count > 0 && jsonThreats != null)
+                if (jsonThreats != null && jsonThreats.Count > 0)
                 {
                     //Debug.Log("Got Threats");
                     VU2ForestProtectionEventManager.Instance?.UpdateThreatsMessageFromGAMA(jsonThreats);
                 }
+                break;
+            case "ThreatsOnly":
+                VU2ForestProtectionEventManager.Instance?.UpdateThreatsMessageFromGAMA(jsonThreats);
                 break;
             case "Rain":
                 VU2ForestProtectionEventManager.Instance?.GetPlayerRainEffect(jsonBody);
@@ -167,11 +244,23 @@ public class GAMAConnectorVU2ForestProtection : SimulationManager
             UpdateGameManager(message);
             message = null;
         }*/
-        if (ListsOfMessage != null)
+        /*if (ListsOfMessage != null)
         {
             ReadListOfMessage(ListsOfMessage);
             ListsOfMessage = null;
+        }*/
+        int budget = maxEventPerFrame;
+        while (budget-- > 0 && eventQueue.Count > 0)
+        {
+            UpdateGameManager(eventQueue.Dequeue());
         }
+
+        // snapshot ตัวล่าสุดเท่านั้น
+        if (latestTreeGrow != null) { UpdateGameManager(latestTreeGrow); latestTreeGrow = null; }
+        if (latestGrass != null) { UpdateGameManager(latestGrass); latestGrass = null; }
+        if (latestBackground != null) { UpdateGameManager(latestBackground); latestBackground = null; }
+        if (latestRain != null) { UpdateGameManager(latestRain); latestRain = null; }
+
 
     }
 

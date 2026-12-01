@@ -29,12 +29,25 @@ public class GAMAConnector : SimulationManager
         }
     }
 
-    GAMAMessage_edit message = null;
+    //GAMAMessage_edit message = null;
+
+    private readonly Queue<GAMAMessage_edit> messageQueue = new Queue<GAMAMessage_edit>();
+    [SerializeField]
+    private int maxMessageQueueSize = 128;
+
     protected override void ManageOtherMessages(string content)
     {
         //Debug.Log("!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!content " + content);
-        message = GAMAMessage_edit.CreateFromJSON(content);
-        
+        //message = GAMAMessage_edit.CreateFromJSON(content);
+        GAMAMessage_edit m = GAMAMessage_edit.CreateFromJSON(content);
+        if (m == null) return;
+
+        if (messageQueue.Count >= maxMessageQueueSize)
+        {
+            Debug.LogWarning("GAMAConnector: message queue full, dropping " + m.Head);
+            return;
+        }
+        messageQueue.Enqueue(m);
     }
 
     private void UpdateGameManager(GAMAMessage_edit m)
@@ -66,13 +79,18 @@ public class GAMAConnector : SimulationManager
         }
        
     }
-
+    
     protected override void OtherUpdate()
     {
-        if (message != null)
+       /* if (message != null)
         {  
             UpdateGameManager(message);
             message = null;
+        }*/
+
+        while (messageQueue.Count > 0)
+        {
+            UpdateGameManager(messageQueue.Dequeue());
         }
     }
 

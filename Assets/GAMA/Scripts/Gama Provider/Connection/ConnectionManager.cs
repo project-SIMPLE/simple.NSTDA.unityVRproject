@@ -1,10 +1,11 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using UnityEngine;
 using WebSocketSharp;
 using Newtonsoft.Json.Linq;
 using Newtonsoft.Json;
 using System.Linq;
+using System.Collections.Concurrent;
 
 public class ConnectionManager : WebSocketConnector
 {
@@ -31,7 +32,16 @@ public class ConnectionManager : WebSocketConnector
 
     private String AgentToSendInfo = "simulation[0].unity_linker[0]";
 
-    
+    // inbox: socket thread เขียน / main thread อ่าน
+    private readonly ConcurrentQueue<(string key, string content)> inbox = new ConcurrentQueue<(string, string)>();
+
+    [Header("Message queue")]
+    [Tooltip("Max message in queue")]
+    public int MaxInboxSize = 512;
+    [Tooltip("Maximun message per 1 frame")]
+    public int MaxMessagesPerFrame = 32;
+
+
     // ############################################# UNITY FUNCTIONS #############################################
     void Awake() {
         UseMiddleware = DesktopMode ? UseMiddlewareDM : PlayerPrefs.GetString("MIDDLEWARE").Equals("Y");
@@ -49,7 +59,27 @@ public class ConnectionManager : WebSocketConnector
 
     }
 
-    
+    void Update()
+    {
+        int budget = MaxMessagesPerFrame;
+        while (budget-- > 0 && inbox.TryDequeue(out var m))
+        {
+            OnServerMessageReceived?.Invoke(m.key, m.content);
+        }
+    }
+
+    // เรียกจาก socket thread เท่านั้น
+    private void EnqueueServerMessage(string key, string content)
+    {
+        if (inbox.Count >= MaxInboxSize)
+        {
+            Debug.LogWarning("ConnectionManager: inbox full (" + MaxInboxSize + "), dropping message");
+            return;
+        }
+        inbox.Enqueue((key, content));
+    }
+
+
     // ############################################# CONNECTION HANDLER #############################################
     public void UpdateConnectionState(ConnectionState newState) {
         
@@ -150,7 +180,10 @@ public class ConnectionManager : WebSocketConnector
                     case "json_output":
                         JObject content = (JObject)jsonObj["contents"];
                         String firstKey = content.Properties().Select(pp => pp.Name).FirstOrDefault();
-                        OnServerMessageReceived?.Invoke(firstKey, content.ToString());
+
+                        /////
+                        //OnServerMessageReceived?.Invoke(firstKey, content.ToString());
+                        EnqueueServerMessage(firstKey, content.ToString());
                         break;
 
                     default:
@@ -164,7 +197,8 @@ public class ConnectionManager : WebSocketConnector
                 foreach (String mes in content.ToString().Split(MessageSeparator))
                 {
                     if (!mes.IsNullOrEmpty())
-                        OnServerMessageReceived?.Invoke(null, mes);
+                        //OnServerMessageReceived?.Invoke(null, mes);
+                        EnqueueServerMessage(null, mes);
                 }
             }
         }
